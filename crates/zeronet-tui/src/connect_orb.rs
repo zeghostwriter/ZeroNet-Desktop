@@ -16,8 +16,10 @@
 //!
 //! **States.**
 //! * `Idle` — a dim ring; the route, if any, is previewed as dots.
-//! * `Connecting` — a bright arc sweeping around the ring, and a comet
+//! * `Connecting` — a bright amber arc sweeping around the ring, and a comet
 //!   running along the route (radar rings when there is no route to follow).
+//! * `Reconnecting` — the same working arc in blue: the user still wants a
+//!   connection, so the route stays lit while a new engine comes up.
 //! * `Connected` — a green ring whose colour is interpolated every frame, so
 //!   it breathes slowly rather than blinking; the route is solid with a light
 //!   travelling along it.
@@ -72,6 +74,7 @@ pub struct GlobeView<'a> {
 pub enum OrbState {
     Idle,
     Connecting,
+    Reconnecting,
     Connected,
     Error,
 }
@@ -80,7 +83,10 @@ impl From<ConnectionStatus> for OrbState {
     fn from(status: ConnectionStatus) -> Self {
         match status {
             ConnectionStatus::Connected => OrbState::Connected,
-            ConnectionStatus::Connecting | ConnectionStatus::Reconnecting => OrbState::Connecting,
+            ConnectionStatus::Connecting => OrbState::Connecting,
+            // A switch keeps the user's intent alive while the engine is
+            // rebuilt; showing plain CONNECTING hides that distinction.
+            ConnectionStatus::Reconnecting => OrbState::Reconnecting,
             ConnectionStatus::Error => OrbState::Error,
             ConnectionStatus::Disconnected => OrbState::Idle,
         }
@@ -93,6 +99,7 @@ impl OrbState {
         match self {
             OrbState::Idle => "CONNECT",
             OrbState::Connecting => "CONNECTING",
+            OrbState::Reconnecting => "RECONNECTING",
             OrbState::Connected => "CONNECTED",
             OrbState::Error => "FAILED",
         }
@@ -276,6 +283,22 @@ impl RingPalette {
                     },
                 }
             }
+            OrbState::Reconnecting => {
+                // Blue says "work in progress" without losing the link's
+                // identity: unlike amber it does not read as a first dial.
+                let tint = theme.info;
+                Self {
+                    rings: [tint],
+                    arc: tint,
+                    globe: GlobePalette {
+                        rim: tint,
+                        coast: lerp_color(tint, theme.accent_bright, 0.35),
+                        grid: theme.border,
+                        route: tint,
+                        spark: theme.accent_bright,
+                    },
+                }
+            }
             OrbState::Connected => {
                 // Interpolate the ring colour every frame so the orb breathes
                 // instead of stepping between two fixed greens.
@@ -334,7 +357,7 @@ fn paint_rings(ctx: &mut Context, radius: f64, state: OrbState, spin: f64, palet
         });
     }
 
-    if state == OrbState::Connecting {
+    if matches!(state, OrbState::Connecting | OrbState::Reconnecting) {
         let arc = arc_points(radius, spin, ARC_SWEEP);
         ctx.draw(&Points {
             coords: &arc,
@@ -480,13 +503,35 @@ mod tests {
         );
         assert_eq!(
             OrbState::from(ConnectionStatus::Reconnecting),
-            OrbState::Connecting
+            OrbState::Reconnecting
+        );
+        assert_ne!(
+            OrbState::from(ConnectionStatus::Reconnecting),
+            OrbState::from(ConnectionStatus::Connecting)
         );
         assert_eq!(
             OrbState::from(ConnectionStatus::Disconnected),
             OrbState::Idle
         );
         assert_eq!(OrbState::from(ConnectionStatus::Error), OrbState::Error);
+    }
+
+    #[test]
+    fn reconnecting_has_its_own_label_and_ring_colours() {
+        let theme = Theme::default();
+        let fx = VisualEffects::new();
+        let (connecting, reconnecting) = (
+            OrbState::from(ConnectionStatus::Connecting),
+            OrbState::from(ConnectionStatus::Reconnecting),
+        );
+        assert_eq!(connecting.label(), "CONNECTING");
+        assert_eq!(reconnecting.label(), "RECONNECTING");
+
+        let first = RingPalette::for_state(connecting, false, &theme, &fx);
+        let second = RingPalette::for_state(reconnecting, false, &theme, &fx);
+        assert_ne!(first.rings, second.rings, "both states look the same");
+        assert_ne!(first.arc, second.arc);
+        assert_ne!(first.globe.route, second.globe.route);
     }
 
     #[test]

@@ -62,6 +62,7 @@ pub enum Command {
     GoDashboard,
     GoProfiles,
     GoScanner,
+    GoServers,
     GoSettings,
     GoActivity,
     MoveUp,
@@ -137,6 +138,7 @@ impl Command {
             Command::GoDashboard => "Go to Dashboard",
             Command::GoProfiles => "Go to Subscriptions",
             Command::GoScanner => "Go to IP Scanner",
+            Command::GoServers => "Go to My Server",
             Command::GoSettings => "Go to Settings",
             Command::GoActivity => "Go to Activity",
             Command::MoveUp => "Move up",
@@ -323,6 +325,7 @@ pub fn resolve(key: KeyEvent, context: InputContext) -> Option<Command> {
         KeyCode::Char('1') if !ctrl => Some(Command::GoDashboard),
         KeyCode::Char('2') if !ctrl => Some(Command::GoProfiles),
         KeyCode::Char('3') if !ctrl => Some(Command::GoScanner),
+        KeyCode::Char('6') if !ctrl => Some(Command::GoServers),
         KeyCode::Char('4') if !ctrl => Some(Command::GoSettings),
         KeyCode::Char('5') if !ctrl => Some(Command::GoActivity),
         KeyCode::Char(',') if ctrl => Some(Command::GoSettings),
@@ -416,6 +419,7 @@ pub fn help_sections() -> Vec<(&'static str, Vec<Binding>)> {
                 b("1", Command::GoDashboard),
                 b("2", Command::GoProfiles),
                 b("3", Command::GoScanner),
+                b("6", Command::GoServers),
                 b("4", Command::GoSettings),
                 b("5", Command::GoActivity),
                 b("↑ ↓ / k j", Command::MoveUp),
@@ -540,6 +544,24 @@ mod tests {
             Some(Command::GoSettings)
         );
         assert_eq!(resolve(ctrl(','), b), Some(Command::GoSettings));
+    }
+
+    #[test]
+    fn the_sixth_tab_has_a_number_shortcut() {
+        // The Servers tab was the only page without a direct number key; 1-5
+        // were taken, so it gets 6.
+        let b = InputContext::Browsing;
+        assert_eq!(
+            resolve(key(KeyCode::Char('6')), b),
+            Some(Command::GoServers)
+        );
+        // And the help overlay advertises a key that really resolves.
+        let advertised = help_sections()
+            .into_iter()
+            .flat_map(|(_, bindings)| bindings)
+            .find(|binding| binding.command == Command::GoServers)
+            .expect("the sixth tab is missing from the help");
+        assert_eq!(advertised.keys, "6");
     }
 
     #[test]

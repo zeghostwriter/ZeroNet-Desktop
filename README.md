@@ -7,8 +7,8 @@
 ### Performance, Speed, and Freedom in your hands.
 ### کارایی، سرعت و آزادی در دستان شما.
 
-<a href="https://github.com/ZeroNetTeam/ZeroNet-Desktop/releases/latest"><b>⬇️ دانلود آخرین نسخه</b></a><br>
-<a href="https://github.com/ZeroNetTeam/ZeroNet-Desktop/releases/latest"><b>⬇️ Download the latest release</b></a>
+<a href="https://github.com/zeghostwriter/ZeroNet-Desktop/releases/latest"><b>⬇️ دانلود آخرین نسخه</b></a><br>
+<a href="https://github.com/zeghostwriter/ZeroNet-Desktop/releases/latest"><b>⬇️ Download the latest release</b></a>
 
 [فارسی](#فارسی) · [English](#english)
 
@@ -20,13 +20,13 @@
 
 ## فارسی
 
-**زیرونت دسکتاپ** نسخه‌ی ویندوز و لینوکس زیرونت است، یک VPN ساده و سریع برای عبور از فیلترینگ. یک برنامه‌ی ترمینالی است که مثل برنامه‌ی دسکتاپ کار می‌کند: موس، منو و کلیک. قلب آن [Zray Core](https://github.com/ZeroNetTeam/Zray-Core) است، یک هسته‌ی شبکه که از صفر با **Rust** نوشته شده و با کانفیگ‌های Xray (VLESS،&rlm; REALITY،&rlm; Vision،&rlm; XHTTP،&rlm; VMess،&rlm; Trojan،&rlm; Shadowsocks و…) کار می‌کند.
+**زیرونت دسکتاپ** نسخه‌ی ویندوز و لینوکس زیرونت است، یک VPN ساده و سریع برای عبور از فیلترینگ. یک برنامه‌ی ترمینالی است که مثل برنامه‌ی دسکتاپ کار می‌کند: موس، منو و کلیک. قلب آن [Zray Core](https://github.com/zeghostwriter/Zray-Core) است، یک هسته‌ی شبکه که از صفر با **Rust** نوشته شده و با کانفیگ‌های Xray (VLESS،&rlm; REALITY،&rlm; Vision،&rlm; XHTTP،&rlm; VMess،&rlm; Trojan،&rlm; Shadowsocks و…) کار می‌کند.
 
-نسخه‌ی اندروید در [ZeroNet-Mobile](https://github.com/ZeroNetTeam/ZeroNet-Mobile) است و نسخه‌ی گرافیکی دسکتاپ، [Z-UI](https://github.com/ZeroNetTeam/Z-UI)، در دست ساخت است. سرعت و مصرف رم و CPU هسته در [Zray Core](https://github.com/ZeroNetTeam/Zray-Core#readme) اندازه‌گیری و منتشر شده است.
+نسخه‌ی اندروید در [ZeroNet-Mobile](https://github.com/zeghostwriter/ZeroNet-Mobile) است و نسخه‌ی گرافیکی دسکتاپ، [Z-UI](https://github.com/zeghostwriter/Z-UI)، در دست ساخت است. سرعت و مصرف رم و CPU هسته در [Zray Core](https://github.com/zeghostwriter/Zray-Core#readme) اندازه‌گیری و منتشر شده است.
 
 ### 📥 نصب (فقط چند کلیک)
 
-همه‌ی فایل‌ها در صفحه‌ی **[Releases](https://github.com/ZeroNetTeam/ZeroNet-Desktop/releases/latest)** هستند:
+همه‌ی فایل‌ها در صفحه‌ی **[Releases](https://github.com/zeghostwriter/ZeroNet-Desktop/releases/latest)** هستند:
 
 | سیستم | فایل | چه کار کنم؟ |
 |---|---|---|
@@ -58,7 +58,7 @@
 cargo run --release -p zeronet-tui
 ```
 
-برای کار هم‌زمان روی هسته و برنامه، [Zray-Core/tools/link-local.sh](https://github.com/ZeroNetTeam/Zray-Core/blob/main/tools/link-local.sh) را ببینید.
+برای کار هم‌زمان روی هسته و برنامه، [Zray-Core/tools/link-local.sh](https://github.com/zeghostwriter/Zray-Core/blob/main/tools/link-local.sh) را ببینید.
 
 ---
 
@@ -67,18 +67,18 @@ cargo run --release -p zeronet-tui
 **ZeroNet Desktop** is ZeroNet for Windows and Linux, a fast, simple VPN for
 getting past censorship. It is a terminal app that works like a desktop app:
 mouse, hover, menus, clicks. When you double-click it, it opens its own
-terminal window. Its heart is [Zray Core](https://github.com/ZeroNetTeam/Zray-Core),
+terminal window. Its heart is [Zray Core](https://github.com/zeghostwriter/Zray-Core),
 a networking core written from scratch in **Rust** that speaks the same configs
 as Xray: VLESS, REALITY, Vision, XHTTP, VMess, Trojan, Shadowsocks and more.
 
-The Android app is [ZeroNet-Mobile](https://github.com/ZeroNetTeam/ZeroNet-Mobile)
-and the graphical desktop app, [Z-UI](https://github.com/ZeroNetTeam/Z-UI), is
+The Android app is [ZeroNet-Mobile](https://github.com/zeghostwriter/ZeroNet-Mobile)
+and the graphical desktop app, [Z-UI](https://github.com/zeghostwriter/Z-UI), is
 in the works. The speed and memory measurements of the core are published with
-[Zray Core](https://github.com/ZeroNetTeam/Zray-Core#readme).
+[Zray Core](https://github.com/zeghostwriter/Zray-Core#readme).
 
 ### 📥 Install
 
-Everything is on the **[Releases page](https://github.com/ZeroNetTeam/ZeroNet-Desktop/releases/latest)**:
+Everything is on the **[Releases page](https://github.com/zeghostwriter/ZeroNet-Desktop/releases/latest)**:
 
 | Platform | File | What to do |
 |---|---|---|
@@ -115,7 +115,7 @@ other one.
 cargo run --release -p zeronet-tui
 ```
 
-The engine is a git dependency on [Zray-Core](https://github.com/ZeroNetTeam/Zray-Core),
+The engine is a git dependency on [Zray-Core](https://github.com/zeghostwriter/Zray-Core),
 pinned by `Cargo.lock`. To work on both at once, clone them side by side and
 run `Zray-Core/tools/link-local.sh ZeroNet-Desktop`; delete
 `.cargo/config.toml` to go back to the pinned revision.

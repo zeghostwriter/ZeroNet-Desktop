@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ratatui::style::Color;
 use ratatui::widgets::canvas::{Context, Line, Points};
@@ -213,12 +213,83 @@ pub fn home() -> LatLon {
 /// The route from home to the country a profile's remark names, when the
 /// remark names one and it is not the user's own.
 pub fn route_to(remark: &str) -> Option<Route> {
+    route_to_on(Earth::get(), home(), remark)
+}
+
+fn route_to_on(earth: &Earth, home: LatLon, remark: &str) -> Option<Route> {
     let code = zero_discovery::link::guess_country(remark);
-    let target = Earth::get().country(&code)?;
-    let home = home();
+    let target = earth.country(&code)?;
     let (a, b) = (unit_vector(home), unit_vector(target));
     // Under about 3° apart there is no route to draw.
     (dot(a, b) < 0.9986).then(|| Route::new(home, target))
+}
+
+/// What the cached geometry was built from: the remark that named the
+/// country, the home point, and the map data's identity. A change in any of
+/// the three makes the old 72 points describe a different picture.
+struct RouteKey {
+    remark: String,
+    home: LatLon,
+    map: usize,
+}
+
+impl RouteKey {
+    fn still_valid(&self, remark: &str, home: LatLon, map: usize) -> bool {
+        self.remark == remark && self.home == home && self.map == map
+    }
+}
+
+/// A one-entry cache for the route drawn inside the orb.
+///
+/// `Route::new` samples 72 great-circle points, and the renderer asks for the
+/// route on every frame — including frames where only the camera swayed.
+/// Keeping the built geometry here means a steady connection reuses the same
+/// points instead of rebuilding them for each draw.
+#[derive(Default)]
+struct RouteCache {
+    key: Option<RouteKey>,
+    route: Option<Arc<Route>>,
+    /// Counts builds so a regression test can catch a cache that silently
+    /// rebuilds on every lookup.
+    builds: u64,
+}
+
+impl RouteCache {
+    fn route(&mut self, remark: &str, home: LatLon, earth: &'static Earth) -> Option<Arc<Route>> {
+        let map = earth as *const Earth as usize;
+        if self
+            .key
+            .as_ref()
+            .is_some_and(|key| key.still_valid(remark, home, map))
+        {
+            return self.route.clone();
+        }
+        let route = route_to_on(earth, home, remark).map(Arc::new);
+        self.key = Some(RouteKey {
+            remark: remark.to_string(),
+            home,
+            map,
+        });
+        self.route = route.clone();
+        self.builds += 1;
+        route
+    }
+}
+
+static ROUTE_CACHE: OnceLock<Mutex<RouteCache>> = OnceLock::new();
+
+/// [`route_to`] with its geometry cached for the life of the process.
+///
+/// The returned `Arc` is stable while the route, the user's home and the map
+/// stay the same, so the orb can draw it frame after frame without rebuilding
+/// the 72 points. `None` is cached too: a remark without a country usually
+/// stays that way for many frames.
+pub fn cached_route_to(remark: &str) -> Option<Arc<Route>> {
+    ROUTE_CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .route(remark, home(), Earth::get())
 }
 
 /// An orthographic camera looking at a point: screen x points east, screen y
@@ -426,7 +497,8 @@ pub fn paint(ctx: &mut Context, scene: &Scene, radius: f64) {
     if let Some(route) = scene.route {
         paint_route(ctx, scene, route, &camera, r);
     }
-    if scene.state == OrbState::Connecting && scene.route.is_none() {
+    if matches!(scene.state, OrbState::Connecting | OrbState::Reconnecting) && scene.route.is_none()
+    {
         radar(ctx, scene, &camera, r);
     }
     marker(
@@ -501,8 +573,8 @@ fn rim(ctx: &mut Context, radius: f64, color: Color) {
 }
 
 /// How the route reads in each state: previewed as dots while idle, a comet
-/// while connecting, solid with a light travelling along it once connected,
-/// broken into dashes when it failed.
+/// while connecting or reconnecting, solid with a light travelling along it
+/// once connected, broken into dashes when it failed.
 fn paint_route(ctx: &mut Context, scene: &Scene, route: &Route, camera: &Camera, r: f32) {
     let shown = scene.reveal as f32;
     let seconds = scene.seconds as f32;
@@ -519,7 +591,7 @@ fn paint_route(ctx: &mut Context, scene: &Scene, route: &Route, camera: &Camera,
             palette.route,
             Dash::Broken,
         ),
-        OrbState::Connecting => {
+        OrbState::Connecting | OrbState::Reconnecting => {
             let head = (seconds % 1.4) / 1.4;
             arc(
                 ctx,
@@ -865,6 +937,59 @@ mod tests {
     }
 
     #[test]
+    fn the_72_point_route_is_built_once_per_route_home_or_map() {
+        let earth = Earth::get();
+        let mut cache = RouteCache::default();
+        let first = cache.route("US", CENTER, earth).expect("a US route");
+        assert_eq!(cache.builds, 1);
+
+        // Repeated lookups of the same picture reuse the very same points.
+        for _ in 0..12 {
+            let again = cache.route("US", CENTER, earth).expect("a US route");
+            assert!(
+                Arc::ptr_eq(&first, &again),
+                "the route was rebuilt on a draw"
+            );
+        }
+        assert_eq!(cache.builds, 1);
+
+        let other_route = cache.route("DE", CENTER, earth).expect("a DE route");
+        assert!(!Arc::ptr_eq(&first, &other_route));
+        assert_eq!(cache.builds, 2);
+        assert!(Arc::ptr_eq(
+            &other_route,
+            &cache.route("DE", CENTER, earth).expect("a DE route")
+        ));
+        assert_eq!(cache.builds, 2);
+
+        let away = LatLon {
+            lat: 10.0,
+            lon: 20.0,
+        };
+        let other_home = cache.route("DE", away, earth).expect("a DE route");
+        assert!(!Arc::ptr_eq(&other_route, &other_home));
+        assert_eq!(cache.builds, 3);
+
+        // A different map with the same data is still a different map; the
+        // old points belong to the old Earth and must not be reused.
+        let copy: &'static Earth = Box::leak(Box::new(Earth {
+            coast: earth.coast.clone(),
+            graticule: earth.graticule.clone(),
+            countries: earth.countries.clone(),
+        }));
+        let other_map = cache.route("DE", away, copy).expect("a DE route");
+        assert!(!Arc::ptr_eq(&other_home, &other_map));
+        assert_eq!(other_map.points, other_home.points);
+        assert_eq!(cache.builds, 4);
+
+        // A remark with no country is cached as no route as well.
+        assert!(cache.route("no-country-here", away, copy).is_none());
+        assert_eq!(cache.builds, 5);
+        assert!(cache.route("no-country-here", away, copy).is_none());
+        assert_eq!(cache.builds, 5);
+    }
+
+    #[test]
     fn longitudes_turn_the_short_way_round() {
         assert!((lerp_longitude(170.0, -170.0, 0.5) - 180.0).abs() < 1e-3);
         assert!((lerp_longitude(-170.0, 170.0, 0.5) + 180.0).abs() < 1e-3);
@@ -943,6 +1068,7 @@ mod tests {
             for state in [
                 OrbState::Idle,
                 OrbState::Connecting,
+                OrbState::Reconnecting,
                 OrbState::Connected,
                 OrbState::Error,
             ] {

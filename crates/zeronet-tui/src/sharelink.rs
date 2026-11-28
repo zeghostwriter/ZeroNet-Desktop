@@ -217,6 +217,17 @@ fn stream_query(outbound: &serde_json::Value) -> Vec<(String, String)> {
                 );
             }
         }
+        "httpupgrade" => {
+            // Xray keeps HTTPUpgrade's path and Host in
+            // `httpupgradeSettings`, not `wsSettings`. `parse_link` reads the
+            // same `path` and `host` query keys for both transports, so a
+            // synthesised link that omits them would dial the default path
+            // with no Host header.
+            if let Some(upgrade) = stream.get("httpupgradeSettings") {
+                push_str(&mut params, "path", upgrade.get("path"));
+                push_str(&mut params, "host", http_upgrade_host(upgrade));
+            }
+        }
         "grpc" => {
             if let Some(g) = stream.get("grpcSettings") {
                 push_str(&mut params, "serviceName", g.get("serviceName"));
@@ -247,6 +258,31 @@ fn push_str(params: &mut Vec<(String, String)>, key: &str, value: Option<&serde_
             params.push((key.to_string(), s.to_string()));
         }
     }
+}
+
+/// The Host header of an HTTPUpgrade settings object.
+///
+/// Xray accepts it under `headers` (with any capitalisation) or as a
+/// top-level `host`. Empty values mean "use the server name", so they are
+/// skipped rather than exported as an empty `host=` query key.
+fn http_upgrade_host(settings: &serde_json::Value) -> Option<&serde_json::Value> {
+    let from_headers = settings
+        .get("headers")
+        .and_then(|h| h.as_object())
+        .and_then(|headers| {
+            headers
+                .iter()
+                .find(|(name, value)| {
+                    name.eq_ignore_ascii_case("host")
+                        && value.as_str().is_some_and(|host| !host.is_empty())
+                })
+                .map(|(_, value)| value)
+        });
+    from_headers.or_else(|| {
+        settings
+            .get("host")
+            .filter(|host| host.as_str().is_some_and(|host| !host.is_empty()))
+    })
 }
 
 fn synth_vless(outbound: &serde_json::Value, remark: &str) -> Result<String, String> {
@@ -595,6 +631,86 @@ mod tests {
             panic!("expected trojan");
         };
         assert_eq!(t.port, 443);
+    }
+
+    fn httpupgrade_profile(settings: serde_json::Value) -> String {
+        serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy",
+                "protocol": "vless",
+                "settings": {"vnext": [{
+                    "address": "198.51.100.9", "port": 443,
+                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f"}]
+                }]},
+                "streamSettings": {
+                    "network": "httpupgrade", "security": "none",
+                    "httpupgradeSettings": settings
+                }
+            }]
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn httpupgrade_path_and_host_survive_the_export() {
+        let profile = httpupgrade_profile(serde_json::json!({
+            "path": "/edge?ed=2048",
+            "headers": {"Host": "front.example"}
+        }));
+        let share = share_uri(&profile, "Upgrade").unwrap();
+        assert!(!share.verbatim);
+        assert!(share.uri.contains("type=httpupgrade"), "{}", share.uri);
+        assert!(
+            share.uri.contains("path=%2Fedge%3Fed%3D2048"),
+            "{}",
+            share.uri
+        );
+        assert!(share.uri.contains("host=front.example"), "{}", share.uri);
+
+        let parsed = zero_config::parse_link(&share.uri)
+            .unwrap_or_else(|e| panic!("{} did not parse: {e}", share.uri));
+        let zero_config::Transport::HttpUpgrade(ws) = &parsed.outbound.stream.transport else {
+            panic!(
+                "expected httpupgrade, got {:?}",
+                parsed.outbound.stream.transport
+            );
+        };
+        assert_eq!(&*ws.path, "/edge");
+        assert_eq!(ws.early_data_len, 2048);
+        assert_eq!(ws.host.as_deref(), Some("front.example"));
+    }
+
+    #[test]
+    fn httpupgrade_without_path_or_host_leaves_both_out() {
+        let profile = httpupgrade_profile(serde_json::json!({}));
+        let share = share_uri(&profile, "Bare Upgrade").unwrap();
+        assert!(share.uri.contains("type=httpupgrade"), "{}", share.uri);
+        let query = share
+            .uri
+            .split_once('?')
+            .unwrap()
+            .1
+            .split_once('#')
+            .unwrap()
+            .0;
+        assert!(
+            !query
+                .split('&')
+                .any(|pair| pair.starts_with("path=") || pair.starts_with("host=")),
+            "{}",
+            share.uri
+        );
+
+        let parsed = zero_config::parse_link(&share.uri)
+            .unwrap_or_else(|e| panic!("{} did not parse: {e}", share.uri));
+        let zero_config::Transport::HttpUpgrade(ws) = &parsed.outbound.stream.transport else {
+            panic!(
+                "expected httpupgrade, got {:?}",
+                parsed.outbound.stream.transport
+            );
+        };
+        assert_eq!(&*ws.path, "/");
+        assert!(ws.host.is_none());
     }
 
     #[test]

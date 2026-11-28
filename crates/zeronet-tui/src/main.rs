@@ -2636,6 +2636,7 @@ impl<'a> App<'a> {
             Command::GoDashboard => self.active_tab = ActiveTab::Dashboard,
             Command::GoProfiles => self.active_tab = ActiveTab::Subscriptions,
             Command::GoScanner => self.active_tab = ActiveTab::IpScanner,
+            Command::GoServers => self.active_tab = ActiveTab::Servers,
             Command::GoSettings => self.active_tab = ActiveTab::Settings,
             Command::GoActivity => self.active_tab = ActiveTab::Activity,
 

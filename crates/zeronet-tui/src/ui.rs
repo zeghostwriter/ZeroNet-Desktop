@@ -135,6 +135,25 @@ pub struct PerfHud {
     pub total_frames: u64,
 }
 
+/// The pill's words and tint for a daemon status.
+///
+/// Reconnecting gets its own blue: the user still wants a tunnel, so the
+/// session details stay on screen, but the engine is dialling again. Amber is
+/// reserved for the first dial, where there is no session yet.
+fn status_pill(
+    status: ConnectionStatus,
+    theme: &Theme,
+    effects: &VisualEffects,
+) -> (&'static str, Color) {
+    match status {
+        ConnectionStatus::Connected => ("CONNECTED", effects.emerald_glow()),
+        ConnectionStatus::Connecting => ("CONNECTING", effects.amber_glow()),
+        ConnectionStatus::Reconnecting => ("RECONNECTING", theme.info),
+        ConnectionStatus::Disconnected => ("DISCONNECTED", theme.err),
+        ConnectionStatus::Error => ("ERROR", theme.err),
+    }
+}
+
 impl<'a> UiRenderer<'a> {
     pub fn render(&mut self, frame: &mut Frame) {
         self.interaction.clear_hit_boxes();
@@ -443,13 +462,7 @@ impl<'a> UiRenderer<'a> {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let (label, color) = match self.stats.status {
-            ConnectionStatus::Connected => ("CONNECTED", self.effects.emerald_glow()),
-            ConnectionStatus::Connecting => ("CONNECTING", self.effects.amber_glow()),
-            ConnectionStatus::Reconnecting => ("RECONNECTING", self.effects.amber_glow()),
-            ConnectionStatus::Disconnected => ("DISCONNECTED", self.theme.err),
-            ConnectionStatus::Error => ("ERROR", self.theme.err),
-        };
+        let (label, color) = status_pill(self.stats.status, self.theme, self.effects);
 
         let pill_text = format!(" {label} ");
         let pill_width = pill_text.chars().count() as u16;
@@ -933,7 +946,7 @@ impl<'a> UiRenderer<'a> {
 
     /// The route the globe draws: to the server in use, or to the profile that
     /// would be used, when either names a country.
-    fn globe_route(&self, state: OrbState) -> Option<crate::globe::Route> {
+    fn globe_route(&self, state: OrbState) -> Option<std::sync::Arc<crate::globe::Route>> {
         let in_use = state != OrbState::Idle && self.stats.active_node_name != "None";
         let remark = if in_use {
             Some(self.stats.active_node_name.as_str())
@@ -943,7 +956,7 @@ impl<'a> UiRenderer<'a> {
                 .find(|config| config.is_active)
                 .map(|config| config.remark.as_str())
         };
-        remark.and_then(crate::globe::route_to)
+        remark.and_then(crate::globe::cached_route_to)
     }
 
     /// The connect orb plus its label.
@@ -962,7 +975,7 @@ impl<'a> UiRenderer<'a> {
         let route = self.globe_route(state);
         let view = connect_orb::GlobeView {
             home: crate::globe::home(),
-            route: route.as_ref(),
+            route: route.as_deref(),
         };
         let geo = connect_orb::render(
             frame,
@@ -976,6 +989,7 @@ impl<'a> UiRenderer<'a> {
         let glow = match state {
             OrbState::Connected => self.effects.emerald_glow(),
             OrbState::Connecting => self.effects.amber_glow(),
+            OrbState::Reconnecting => self.theme.info,
             OrbState::Error => self.theme.err,
             OrbState::Idle => {
                 if hovered {
@@ -1073,6 +1087,7 @@ impl<'a> UiRenderer<'a> {
         let color = match state {
             OrbState::Connected => self.effects.emerald_glow(),
             OrbState::Connecting => self.effects.amber_glow(),
+            OrbState::Reconnecting => self.theme.info,
             OrbState::Error => self.theme.err,
             OrbState::Idle => {
                 if hovered {
@@ -2623,10 +2638,12 @@ fn account_glyph(raw: &str) -> Option<zero_discovery::glyph::Glyph> {
 /// Whether the connection in use, or being made, runs through a WARP account:
 /// the only time a route race says anything about it.
 pub fn warp_in_use(state: OrbState, configs: &[ConfigRecord]) -> bool {
-    matches!(state, OrbState::Connected | OrbState::Connecting)
-        && configs
-            .iter()
-            .any(|config| config.is_active && account_glyph(&config.raw_content).is_some())
+    matches!(
+        state,
+        OrbState::Connected | OrbState::Connecting | OrbState::Reconnecting
+    ) && configs
+        .iter()
+        .any(|config| config.is_active && account_glyph(&config.raw_content).is_some())
 }
 
 #[cfg(test)]

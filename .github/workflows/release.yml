@@ -149,6 +149,6 @@ jobs:
 
             **نمیدونی کدوم فایل لینوکس رو بگیری؟** توی ترمینال `uname -m` رو بزن : `x86_64` یعنی **x64** و `aarch64` یعنی **ARM64** . اگه ارور «exec format error» گرفتی یعنی باید اون یکی رو بگیری .
 
-            اندروید : [ZeroNet-Mobile](https://github.com/ZeroNetTeam/ZeroNet-Mobile/releases/latest) . برنامه ی خط فرمان برای سرور و روتر : [Zray-Core](https://github.com/ZeroNetTeam/Zray-Core/releases/latest) .
+            اندروید : [ZeroNet-Mobile](https://github.com/zeghostwriter/ZeroNet-Mobile/releases/latest) . برنامه ی خط فرمان برای سرور و روتر : [Zray-Core](https://github.com/zeghostwriter/Zray-Core/releases/latest) .
 
             راهنمای کامل فارسی توی [README](https://github.com/${{ github.repository }}#readme) هست.

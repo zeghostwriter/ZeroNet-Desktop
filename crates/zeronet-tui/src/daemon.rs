@@ -286,12 +286,16 @@ pub struct ZeroNetDaemon {
 }
 
 pub enum DaemonCommand {
+    /// The user asked to go online: the engine has never been running.
     Connect {
         config_json: String,
         node_name: String,
         options: EngineOptions,
     },
     Disconnect,
+    /// The user is already online and asked for a different server or a new
+    /// configuration. The tunnel is being restored, not established for the
+    /// first time, so the UI must keep showing that intent while it dials.
     SwitchNode {
         config_json: String,
         node_name: String,
@@ -303,6 +307,21 @@ pub enum DaemonCommand {
     /// Stop the engine, wait until its ports and TUN are released, then
     /// acknowledge. The daemon keeps running.
     Stop(tokio::sync::oneshot::Sender<()>),
+}
+
+impl DaemonCommand {
+    /// The status to publish while this command's engine is starting.
+    ///
+    /// `Connect` and `SwitchNode` both wait for the same listeners, so a
+    /// status derived only from the engine cannot tell them apart. The caller
+    /// keeps the user's intent — a switch means "stay connected, elsewhere" —
+    /// and publishes `Reconnecting` for it.
+    fn dialing_status(&self) -> ConnectionStatus {
+        match self {
+            Self::SwitchNode { .. } => ConnectionStatus::Reconnecting,
+            _ => ConnectionStatus::Connecting,
+        }
+    }
 }
 
 /// A live engine and the runtime that owns every task it spawned.
@@ -494,7 +513,9 @@ impl ZeroNetDaemon {
                     },
                 };
 
-                match coalesce(cmd, &mut cmd_rx) {
+                let command = coalesce(cmd, &mut cmd_rx);
+                let dialing_status = command.dialing_status();
+                match command {
                     DaemonCommand::Connect {
                         config_json,
                         node_name,
@@ -516,7 +537,7 @@ impl ZeroNetDaemon {
                         last_down = 0;
 
                         update(&status_sender, |st| {
-                            st.status = ConnectionStatus::Connecting;
+                            st.status = dialing_status;
                             st.active_node_name = node_name.clone();
                             st.error_msg = None;
                             st.tun_active = false;
@@ -1993,6 +2014,25 @@ mod tests {
         assert!(tls.allow_insecure);
     }
     use super::*;
+
+    /// Both commands build an engine the same way, but only a switch means
+    /// the user still wants to be online. That intent is what the status pill
+    /// and the connect orb have to show while the listeners come up.
+    #[test]
+    fn a_switch_reports_reconnecting_while_a_first_connect_reports_connecting() {
+        let connect = DaemonCommand::Connect {
+            config_json: String::new(),
+            node_name: "first".into(),
+            options: EngineOptions::default(),
+        };
+        let switch = DaemonCommand::SwitchNode {
+            config_json: String::new(),
+            node_name: "next".into(),
+            options: EngineOptions::default(),
+        };
+        assert_eq!(connect.dialing_status(), ConnectionStatus::Connecting);
+        assert_eq!(switch.dialing_status(), ConnectionStatus::Reconnecting);
+    }
 
     const XHTTP_LINK: &str = "vless://00000000-0000-0000-0000-000000000003@x.example.com:443\
         ?security=tls&sni=x.example.com&type=xhttp&path=%2Fx&mode=auto&encryption=none#xhttp";
